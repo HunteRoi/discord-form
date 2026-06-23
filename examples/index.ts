@@ -22,33 +22,33 @@ const client = new Client({
  */
 const formEntries: FormEntry[] = [
     // Text Input Component - Short text
-    {
-        componentType: "text_input",
-        customId: "username",
-        label: "What's your username?",
-        description: "Your unique Discord username",
-        responseType: "string",
-        parser: (value) => value.toString().trim(),
-        style: TextInputStyle.Short,
-        maxLength: 32,
-        minLength: 3,
-        placeholder: "Enter your username",
-        required: true,
-    },
+    // {
+    //     componentType: "text_input",
+    //     customId: "username",
+    //     label: "What's your username?",
+    //     description: "Your unique Discord username",
+    //     responseType: "string",
+    //     parser: (value) => value.toString().trim(),
+    //     style: TextInputStyle.Short,
+    //     maxLength: 32,
+    //     minLength: 3,
+    //     placeholder: "Enter your username",
+    //     required: true,
+    // },
     // Text Input Component - Paragraph text
-    {
-        componentType: "text_input",
-        customId: "bio",
-        label: "Tell us about yourself",
-        description: "A short bio (max 200 characters)",
-        responseType: "string",
-        parser: (value) => value.toString().trim(),
-        style: TextInputStyle.Paragraph,
-        maxLength: 200,
-        minLength: 10,
-        placeholder: "Share your interests, hobbies, etc.",
-        required: false,
-    },
+    // {
+    //     componentType: "text_input",
+    //     customId: "bio",
+    //     label: "Tell us about yourself",
+    //     description: "A short bio (max 200 characters)",
+    //     responseType: "string",
+    //     parser: (value) => value.toString().trim(),
+    //     style: TextInputStyle.Paragraph,
+    //     maxLength: 200,
+    //     minLength: 10,
+    //     placeholder: "Share your interests, hobbies, etc.",
+    //     required: false,
+    // },
     // Text Input Component - Number
     {
         componentType: "text_input",
@@ -175,7 +175,7 @@ const manager = new FormManager(client, {
             "**Welcome to our Community Survey!**\n\nWe'd love to learn more about you. This survey will take about 5 minutes to complete.",
         embeds: [],
     },
-    formEntries: formEntries as any,
+    formEntries: formEntries as any, // only the first five entries will be used due to Discord's modal component limit
     canRetakeForm: true,
 });
 
@@ -203,12 +203,12 @@ manager.on(FormManagerEvents.formSubmit, (entries: FormEntry[], user: User) => {
     console.log("Responses:", entries);
 
     // Example: Access specific responses
-    const usernameEntry = entries.find((e) => e.customId === "username");
+    // const usernameEntry = entries.find((e) => e.customId === "username");
     const levelEntry = entries.find((e) => e.customId === "level");
     const interestsEntry = entries.find((e) => e.customId === "interests");
     const avatarEntry = entries.find((e) => e.customId === "avatar");
 
-    console.log("  Username:", usernameEntry?.answer);
+    // console.log("  Username:", usernameEntry?.answer);
     console.log("  Level:", levelEntry?.answer);
     console.log("  Interests:", interestsEntry?.answer);
     console.log("  Avatar URL:", avatarEntry?.answer);
