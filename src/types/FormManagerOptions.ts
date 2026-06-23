@@ -11,6 +11,16 @@ import type { OneToFiveElements } from "./OneToFiveElements.js";
 export interface FormManagerOptions {
     /**
      * The form entries. The array is limited to maximum 5 elements.
+     * This limit is enforced by Discord's modal component system, which allows
+     * up to 5 top-level components per modal.
+     *
+     * Supported component types:
+     * - `text_input`: TextInputBuilder - short or paragraph text input
+     * - `string_select`: StringSelectMenuBuilder - predefined selection options
+     * - `file_upload`: FileUploadBuilder - file upload (1-10 files)
+     *
+     * Each component is automatically wrapped with a LabelBuilder to display
+     * the label and optional description.
      *
      * @type {OneToFiveElements<FormEntry>}
      */
