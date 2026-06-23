@@ -6,16 +6,26 @@ import {
     ButtonStyle,
     type Client,
     Events,
+    FileUploadBuilder,
     type Interaction,
+    LabelBuilder,
     type MessageEditOptions,
     ModalBuilder,
     type ModalSubmitInteraction,
+    StringSelectMenuBuilder,
+    StringSelectMenuOptionBuilder,
     TextInputBuilder,
     type User,
 } from "discord.js";
 
 import { FormManagerEvents } from "./FormManagerEvents.js";
-import type { FormEntry, FormManagerOptions } from "./types/index.js";
+import type {
+    FileUploadFormEntry,
+    FormEntry,
+    FormManagerOptions,
+    StringSelectMenuFormEntry,
+    TextInputFormEntry,
+} from "./types/index.js";
 import type { OneToFiveElements } from "./types/OneToFiveElements.js";
 
 /**
@@ -62,7 +72,6 @@ export class FormManager extends EventEmitter {
             throw new Error("You must provide form entries!");
 
         if (options.formEntries.length > 5) {
-            // tslint:disable-next-line:no-console
             console.warn(
                 "You cannot have more than 5 entries. The additional will be ignored.",
             );
@@ -126,10 +135,89 @@ export class FormManager extends EventEmitter {
             .setCustomId(`form-${user.id}`);
 
         for (const entry of this.#options.formEntries) {
-            const input = new TextInputBuilder({ ...entry });
-            const actionRow =
-                new ActionRowBuilder<TextInputBuilder>().addComponents(input);
-            modal.addComponents(actionRow);
+            const label = new LabelBuilder().setLabel(entry.label);
+
+            if (entry.description) {
+                label.setDescription(entry.description);
+            }
+
+            switch (entry.componentType) {
+                case "text_input": {
+                    const textEntry = entry as TextInputFormEntry;
+                    const component = new TextInputBuilder()
+                        .setCustomId(textEntry.customId)
+                        .setStyle(textEntry.style)
+                        .setRequired(textEntry.required ?? true);
+
+                    if (textEntry.placeholder) {
+                        component.setPlaceholder(textEntry.placeholder);
+                    }
+                    if (textEntry.minLength !== undefined) {
+                        component.setMinLength(textEntry.minLength);
+                    }
+                    if (textEntry.maxLength !== undefined) {
+                        component.setMaxLength(textEntry.maxLength);
+                    }
+
+                    label.setTextInputComponent(component);
+                    break;
+                }
+                case "string_select": {
+                    const selectEntry = entry as StringSelectMenuFormEntry;
+                    const component = new StringSelectMenuBuilder()
+                        .setCustomId(selectEntry.customId)
+                        .setRequired(selectEntry.required ?? true);
+
+                    if (selectEntry.placeholder) {
+                        component.setPlaceholder(selectEntry.placeholder);
+                    }
+                    if (selectEntry.minValues !== undefined) {
+                        component.setMinValues(selectEntry.minValues);
+                    }
+                    if (selectEntry.maxValues !== undefined) {
+                        component.setMaxValues(selectEntry.maxValues);
+                    }
+
+                    component.addOptions(
+                        selectEntry.options.map((opt) => {
+                            const option = new StringSelectMenuOptionBuilder()
+                                .setLabel(opt.label)
+                                .setValue(opt.value)
+                                .setDefault(opt.default ?? false);
+
+                            if (opt.description) {
+                                option.setDescription(opt.description);
+                            }
+                            if (opt.emoji) {
+                                option.setEmoji(opt.emoji);
+                            }
+
+                            return option;
+                        }),
+                    );
+
+                    label.setStringSelectMenuComponent(component);
+                    break;
+                }
+                case "file_upload": {
+                    const fileEntry = entry as FileUploadFormEntry;
+                    const component = new FileUploadBuilder()
+                        .setCustomId(fileEntry.customId)
+                        .setRequired(fileEntry.required ?? true);
+
+                    if (fileEntry.minValues !== undefined) {
+                        component.setMinValues(fileEntry.minValues);
+                    }
+                    if (fileEntry.maxValues !== undefined) {
+                        component.setMaxValues(fileEntry.maxValues);
+                    }
+
+                    label.setFileUploadComponent(component);
+                    break;
+                }
+            }
+
+            modal.addComponents(label);
         }
 
         await interaction.showModal(modal);
@@ -143,14 +231,42 @@ export class FormManager extends EventEmitter {
         await interaction.deferReply();
 
         const formEntriesWithAnswers = this.#options.formEntries.map<FormEntry>(
-            (entry: FormEntry) =>
-                ({
+            (entry: FormEntry) => {
+                let rawValue: string | string[] | undefined;
+                let parsedValue: unknown;
+
+                switch (entry.componentType) {
+                    case "text_input": {
+                        rawValue = interaction.fields.getTextInputValue(
+                            entry.customId,
+                        );
+                        parsedValue = entry.parser(rawValue);
+                        break;
+                    }
+                    case "string_select": {
+                        const values = interaction.fields.getStringSelectValues(
+                            entry.customId,
+                        );
+                        rawValue = Array.from(values);
+                        parsedValue = entry.parser(rawValue);
+                        break;
+                    }
+                    case "file_upload": {
+                        const files = interaction.fields.getUploadedFiles(
+                            entry.customId,
+                        );
+                        rawValue = files?.map((f) => f.url) ?? [];
+                        parsedValue = entry.parser(rawValue);
+                        break;
+                    }
+                }
+
+                return {
                     ...entry,
-                    answer: entry.parser(
-                        interaction.fields.getTextInputValue(entry.customId),
-                    ),
-                    raw: interaction.fields.getTextInputValue(entry.customId),
-                }) as FormEntry,
+                    answer: parsedValue,
+                    raw: rawValue,
+                } as FormEntry;
+            },
         );
 
         const message: MessageEditOptions =
