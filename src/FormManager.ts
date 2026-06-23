@@ -144,10 +144,21 @@ export class FormManager extends EventEmitter {
             switch (entry.componentType) {
                 case "text_input": {
                     const textEntry = entry as TextInputFormEntry;
-                    const component = new TextInputBuilder({
-                        ...textEntry,
-                        customId: textEntry.customId,
-                    });
+                    const component = new TextInputBuilder()
+                        .setCustomId(textEntry.customId)
+                        .setStyle(textEntry.style)
+                        .setRequired(textEntry.required ?? true);
+
+                    if (textEntry.placeholder) {
+                        component.setPlaceholder(textEntry.placeholder);
+                    }
+                    if (textEntry.minLength !== undefined) {
+                        component.setMinLength(textEntry.minLength);
+                    }
+                    if (textEntry.maxLength !== undefined) {
+                        component.setMaxLength(textEntry.maxLength);
+                    }
+
                     label.setTextInputComponent(component);
                     break;
                 }

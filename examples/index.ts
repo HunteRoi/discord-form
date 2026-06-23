@@ -1,7 +1,11 @@
 import {
+    AttachmentBuilder,
     Client,
+    FileBuilder,
     IntentsBitField,
+    MessageFlags,
     Partials,
+    TextDisplayBuilder,
     TextInputStyle,
     type User,
 } from "discord.js";
@@ -13,9 +17,15 @@ import {
 } from "../lib/index.js";
 
 const client = new Client({
-    intents: [IntentsBitField.Flags.DirectMessages],
+    intents: [
+        IntentsBitField.Flags.DirectMessages,
+        IntentsBitField.Flags.GuildMessages,
+        IntentsBitField.Flags.MessageContent,
+    ],
     partials: [Partials.Channel, Partials.Message],
 });
+
+const surveyOriginChannelByUserId = new Map<string, string>();
 
 /**
  * Example form entries showcasing all available component types
@@ -179,13 +189,22 @@ const manager = new FormManager(client, {
     canRetakeForm: true,
 });
 
-client.once("ready", () => console.log("✅ Bot connected and ready!"));
+client.once("clientReady", () => console.log("✅ Bot connected and ready!"));
 
 client.on("messageCreate", async (message) => {
+    console.log(
+        `📩 Message received from ${message.author.username}: ${message.content}`,
+    );
     if (message.author.bot) return;
 
     // Send form to the user if they send a specific message
     if (message.content.toLowerCase() === "!survey") {
+        if (message.guildId) {
+            surveyOriginChannelByUserId.set(
+                message.author.id,
+                message.channelId,
+            );
+        }
         await manager.sendFormButtonTo(message.author);
     }
 });
@@ -198,20 +217,102 @@ manager.on(FormManagerEvents.formOpen, (user) =>
     console.log(`📂 Form opened by ${user.username}`),
 );
 
-manager.on(FormManagerEvents.formSubmit, (entries: FormEntry[], user: User) => {
-    console.log(`✅ Survey completed by ${user.username}`);
-    console.log("Responses:", entries);
+manager.on(
+    FormManagerEvents.formSubmit,
+    async (entries: FormEntry[], user: User) => {
+        console.log(`✅ Survey completed by ${user.username}`);
+        console.log("Responses:", entries);
 
-    // Example: Access specific responses
-    // const usernameEntry = entries.find((e) => e.customId === "username");
-    const levelEntry = entries.find((e) => e.customId === "level");
-    const interestsEntry = entries.find((e) => e.customId === "interests");
-    const avatarEntry = entries.find((e) => e.customId === "avatar");
+        // Example: Access specific responses
+        // const usernameEntry = entries.find((e) => e.customId === "username");
+        const levelEntry = entries.find((e) => e.customId === "level");
+        const interestsEntry = entries.find((e) => e.customId === "interests");
+        const avatarEntry = entries.find((e) => e.customId === "avatar");
 
-    // console.log("  Username:", usernameEntry?.answer);
-    console.log("  Level:", levelEntry?.answer);
-    console.log("  Interests:", interestsEntry?.answer);
-    console.log("  Avatar URL:", avatarEntry?.answer);
-});
+        // console.log("  Username:", usernameEntry?.answer);
+        console.log("  Level:", levelEntry?.answer);
+        console.log("  Interests:", interestsEntry?.answer);
+        console.log("  Avatar URL:", avatarEntry?.answer);
+
+        const originChannelId = surveyOriginChannelByUserId.get(user.id);
+        if (!originChannelId) {
+            return;
+        }
+
+        const channel = await client.channels
+            .fetch(originChannelId)
+            .catch(() => null);
+        if (!channel?.isTextBased() || !channel.isSendable()) {
+            return;
+        }
+
+        const fileUrls = entries.flatMap((entry) => {
+            if (entry.componentType !== "file_upload") return [];
+            if (Array.isArray(entry.raw)) return entry.raw;
+            return entry.raw ? [entry.raw] : [];
+        });
+
+        const lines = entries.map((entry) => {
+            if (entry.componentType === "file_upload") {
+                const urls = Array.isArray(entry.raw)
+                    ? entry.raw
+                    : entry.raw
+                      ? [entry.raw]
+                      : [];
+
+                const display =
+                    urls.length === 0
+                        ? "(no file)"
+                        : urls.map((url) => `<${url}>`).join(" ");
+
+                return `• ${entry.label}: ${display}`;
+            }
+
+            const value =
+                entry.answer === undefined
+                    ? "(no answer)"
+                    : Array.isArray(entry.answer)
+                      ? entry.answer.join(", ")
+                      : String(entry.answer);
+            return `• ${entry.label}: ${value}`;
+        });
+
+        if (fileUrls.length > 0) {
+            const files = fileUrls.map((url, index) => {
+                const safeUrl = new URL(url);
+                const pathname = safeUrl.pathname;
+                const extensionMatch = /\.[a-zA-Z0-9]+$/.exec(pathname);
+                const extension = extensionMatch?.[0] ?? "";
+                const name = `submission-file-${index + 1}${extension}`;
+                return new AttachmentBuilder(url).setName(name);
+            });
+
+            const fileComponents = files.map((file) =>
+                new FileBuilder().setURL(`attachment://${file.name}`),
+            );
+
+            const textBlock = new TextDisplayBuilder().setContent(
+                [`📝 Survey submission from <@${user.id}>`, ...lines].join(
+                    "\n",
+                ),
+            );
+
+            await channel.send({
+                flags: MessageFlags.IsComponentsV2,
+                files,
+                components: [textBlock, ...fileComponents],
+            });
+        } else {
+            await channel.send({
+                content: [
+                    `📝 Survey submission from <@${user.id}>`,
+                    ...lines,
+                ].join("\n"),
+            });
+        }
+
+        surveyOriginChannelByUserId.delete(user.id);
+    },
+);
 
 client.login(process.env.DISCORD_TOKEN || "TOKEN");
